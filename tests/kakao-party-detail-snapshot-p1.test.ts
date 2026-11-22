@@ -52,14 +52,15 @@ test("R24 compact party form keeps the complete saved-result envelope copyable w
   const original = { ...party, formCode: "ABCDE-23456", organizerText: null };
   const detail = v1StrictPartyDetailReply(original, 12);
   assert.match(detail, /^\[파티 #12\] 5인 파티 · 1\/5명$/mu);
-  assert.match(detail, /양식코드: ABCDE-23456/u);
-  assert.doesNotMatch(detail, /저장기준|운영일|주최자/u);
-  assert.ok(detail.indexOf("양식코드:") < detail.indexOf("시작 시간 :"));
+  assert.match(detail, /운영일: 2026-09-11/u);
+  assert.doesNotMatch(detail, /저장기준|양식코드|주최자/u);
+  assert.ok(detail.indexOf("운영일:") < detail.indexOf("시작 시간 :"));
 
   const edited = `신청 저장: 기존\n\n${detail.replace("2.\n", "2. 민규\n")}`;
   const parsed = parsePartyForm(edited);
   assert.equal(parsed.decision, "EXACT");
-  assert.equal(parsed.saveReference, "ABCDE-23456");
+  assert.equal(parsed.saveReference, null);
+  assert.equal(parsed.numberedCopy, true);
   assert.equal(parsed.recruitNumber, 12);
   const command = canonical(edited);
   if (command?.domain !== "PARTY" || command.action !== "SYNC") assert.fail("complete saved-result envelope must canonicalize");
@@ -68,7 +69,7 @@ test("R24 compact party form keeps the complete saved-result envelope copyable w
     { slotNo: 2, name: "민규", position: null, substitute: false },
     { slotNo: 1, name: "대기/부캐, 메모", position: null, substitute: true },
   ]);
-  assert.equal(command.payload.parsedForm?.saveReference, "ABCDE-23456");
+  assert.equal(command.payload.parsedForm?.numberedCopy, true);
 });
 
 test("R24 fresh party templates need only a name and retain unknown time explicitly", () => {
@@ -86,7 +87,7 @@ test("R24 fresh party templates need only a name and retain unknown time explici
     assert.equal(command.payload.members[0]?.name, "민규");
     assert.equal(command.payload.partyType, partyType);
     assert.equal(command.payload.maximumMembers, maximumMembers);
-    assert.equal(command.payload.parsedForm?.saveReference, "ABCDE-23456");
+    assert.equal(command.payload.parsedForm?.saveReference, partyType === "PARTY_NUMBER" ? null : "ABCDE-23456");
   }
 });
 
@@ -114,9 +115,9 @@ test("compact forms preserve jamo through parsing and storage and sort sparse re
   }
 });
 
-test("R24 compact party forms cannot fall back to unguarded legacy parsing when the code is removed", () => {
+test("numbered compact forms cannot fall back to unguarded legacy parsing when the date is removed", () => {
   const detail = v1StrictPartyDetailReply({ ...party, formCode: "ABCDE-23456" }, 12);
-  for (const edited of [detail.replace(/^양식코드:.*$/mu, ""), detail.replace("ABCDE-23456", ""), detail.replace("ABCDE-23456", "bad-code")]) {
+  for (const edited of [detail.replace(/^운영일:.*$/mu, ""), detail.replace("2026-09-11", "")]) {
     const parsed = parsePartyForm(edited);
     assert.notEqual(parsed.decision, "EXACT");
     assert.ok(parsed.diagnostics.some((diagnostic) => diagnostic.code === "INVALID_SAVE_REFERENCE"));

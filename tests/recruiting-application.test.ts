@@ -394,6 +394,29 @@ test("stored numbered copies allow deletions, replacements and reserve moves in 
   assert.equal(harness.snapshot.audits.length, audits);
 });
 
+test("numbered copy saves replace the roster on the latest locked revision", async () => {
+  const { harness, handler, base } = await numberedPartyHarness();
+  const first = editablePartyPayload(base, [
+    { name: "먼저보낸사람", position: null, slotNo: 1, substitute: false },
+    { name: "먼저등록된예비", position: null, slotNo: 3, substitute: true },
+  ]);
+  const last = editablePartyPayload(base, [
+    { name: "마지막교체", position: null, slotNo: 1, substitute: false },
+    { name: "마지막추가", position: null, slotNo: 2, substitute: false },
+  ]);
+  const firstRequest = command("SYNC_PARTY", base.id, base.revision, {
+    ...first, copyGuard: { ...first.copyGuard, saveReference: null, numberedCopy: true },
+  });
+  await handler.handle(firstRequest);
+  const lastResult = await handler.handle(command("SYNC_PARTY", base.id, base.revision, {
+    ...last, copyGuard: { ...last.copyGuard, saveReference: null, numberedCopy: true },
+  }));
+  const replay = await handler.handle(firstRequest);
+  assert.equal(replay.replayed, true);
+  assert.equal(lastResult.revision, base.revision + 2);
+  assert.deepEqual(harness.snapshot.parties.get(base.id)?.members, last.members);
+});
+
 test("stored numbered copies merge independent edits and preserve the latest scheduled time", async () => {
   const { harness, handler, base } = await numberedPartyHarness();
   const scheduled = "2026-09-07T12:00:00.000Z";

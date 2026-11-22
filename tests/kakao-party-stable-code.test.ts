@@ -32,7 +32,7 @@ function canonical(text: string) {
   return canonicalizeKakaoV4Command(classifyKakaoV4Command({ profileId: "RECRUIT", text }), envelope(text), new Date((envelope(text)).timestamp * 1_000));
 }
 
-test("stable party identity renders as two lines and round-trips every party template", () => {
+test("numbered templates carry the operating date while other party templates retain versions", () => {
   for (const [partyType, maximumMembers] of [
     ["PARTY_NUMBER", 5], ["FLEX_RANK", 5], ["NORMAL_GAME", 5], ["PARTY_RIFT", 5],
     ["SOLO_RANK", 2], ["ARAM", 5], ["TFT_NORMAL", 8], ["TFT_RANK", 3], ["DOUBLE_UP", 2], ["OTHER_GAME", 8],
@@ -42,34 +42,38 @@ test("stable party identity renders as two lines and round-trips every party tem
         recruitNumber: 12, recruitDate: party.recruitDate, partyType, maximumMembers,
         title: "", formCode: `${code}@${version}`,
       });
-      assert.ok(form.includes(`모집코드: ${code}\n명단버전: ${version}`), partyType);
+      const numbered = partyType === "PARTY_NUMBER";
+      assert.ok(form.includes(numbered ? `운영일: ${party.recruitDate}\n모집코드: ${code}` : `모집코드: ${code}\n명단버전: ${version}`), partyType);
       assert.doesNotMatch(form, /양식코드|@/u, partyType);
       const parsed = parsePartyForm(form);
       assert.equal(parsed.decision, "EXACT", `${partyType}: ${JSON.stringify(parsed.diagnostics)}`);
-      assert.equal(parsed.saveReference, `${code}@${version}`);
+      assert.equal(parsed.numberedCopy, numbered);
+      assert.equal(parsed.saveReference, numbered ? null : `${code}@${version}`);
       assert.equal(parsed.submittedTitle?.partyType, partyType);
       assert.equal(parsed.slots.find((slot) => slot.kind === "RESERVE")?.value, null);
     }
   }
 });
 
-test("a copied saved-result envelope preserves stable identity and the submitted names", () => {
+test("a copied saved-result envelope identifies a numbered party without its displayed code", () => {
   const detail = v1StrictPartyDetailReply(party, 12);
-  assert.ok(detail.includes(identity));
-  const edited = detail.replace("2.\n", "2. 합성 Ａ\n");
+  assert.match(detail, /모집코드: ABCDE-23456/u);
+  const edited = detail.replace(/^모집코드:.*\n/mu, "").replace("2.\n", "2. 합성 Ａ\n");
   for (const input of [edited, `✅ 저장했어요.\n\n${edited}`, `/${edited}`, edited.replaceAll("\n", "\r\n")]) {
     const command = canonical(input);
     if (command?.domain !== "PARTY" || command.action !== "SYNC") assert.fail("stable party form must canonicalize");
-    assert.equal(command.payload.parsedForm?.saveReference, `${code}@3`);
+    assert.equal(command.payload.parsedForm?.saveReference, null);
+    assert.equal(command.payload.parsedForm?.numberedCopy, true);
+    assert.deepEqual(command.target, { recruitDate: party.recruitDate, recruitNumber: party.recruitNumber });
     assert.equal(command.payload.members[1]?.name, "합성 Ａ");
     assert.equal(command.payload.parsedForm.startTime.value, "ㅁㅂㅅ");
   }
   const later = v1StrictPartyDetailReply({ ...party, formCode: `${code}@4` }, 12);
-  assert.ok(later.includes(`모집코드: ${code}\n명단버전: 4`));
+  assert.equal(later, detail);
 });
 
 test("party identity requires one complete pair and rejects malformed or mixed references", () => {
-  const form = v1StrictPartyDetailReply(party, 12);
+  const form = v1StrictPartyDetailReply(party, 12).replace(`운영일: ${party.recruitDate}\n모집코드: ${code}`, identity);
   const invalidIdentities = [
     "", `모집코드: ${code}`, "명단버전: 3", `모집코드: \n명단버전: 3`, `모집코드: ${code}\n명단버전:`,
     `${identity}\n모집코드: ${code}`, `${identity}\n모집코드: BCDEF-23456`,
@@ -113,12 +117,12 @@ test("code and version labels never become blank metadata or member continuation
 });
 
 test("stable structural fullwidth copy normalization preserves jamo metadata and legacy codes", () => {
-  const form = v1StrictPartyDetailReply(party, 12).replace(identity, "모집 코드： ＡＢＣＤＥ-２３４５６\n명단 버전： ３");
+  const form = v1StrictPartyDetailReply(party, 12).replace(`운영일: ${party.recruitDate}\n모집코드: ${code}`, "모집 코드： ＡＢＣＤＥ-２３４５６\n명단 버전： ３");
   const parsed = parsePartyForm(form);
   assert.equal(parsed.decision, "EXACT");
   assert.equal(parsed.saveReference, `${code}@3`);
   assert.equal(parsed.startTime.value, "ㅁㅂㅅ");
-  const legacy = v1StrictPartyDetailReply({ ...party, formCode: code }, 12);
+  const legacy = form.replace(/^모집 코드.*\n명단 버전.*$/mu, `양식코드: ${code}`);
   assert.ok(legacy.includes(`양식코드: ${code}`));
   assert.doesNotMatch(legacy, /모집코드|명단버전/u);
   assert.equal(parsePartyForm(legacy).saveReference, code);
@@ -151,8 +155,8 @@ test("strict and ordinary creation replies both expose the same fixed-code form"
     const command = canonical("5인파티");
     assert.ok(command);
     const result = await dispatcher.dispatch(context, command);
-    assert.ok(result.legacyReply.includes(`모집코드: ${code}\n명단버전: 1`));
-    assert.equal(parsePartyForm(result.legacyReply).saveReference, `${code}@1`);
+    assert.ok(result.legacyReply.includes(`운영일: ${party.recruitDate}\n모집코드: ${code}`));
+    assert.equal(parsePartyForm(result.legacyReply).numberedCopy, true);
     assert.equal(parsePartyForm(result.legacyReply).decision, "EXACT");
   }
 });

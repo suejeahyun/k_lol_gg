@@ -188,9 +188,9 @@ test("server help explains editable numbered copies and inhouse mode requirement
     assert.doesNotMatch(result.reply, /스크림/u);
     assert.doesNotMatch(result.reply, /시간·게임을 바꿀 수 없어요/u);
     if (text === "구인도움말") {
-      assert.match(result.reply, /이름만 지우고 번호 행과 코드·버전 줄을 남긴/u);
+      assert.match(result.reply, /이름만 지우고 번호 행을 남겨주세요/u);
       assert.match(result.reply, /모집코드는 처음 한 번만 발급되며 수정해도 유지/u);
-      assert.match(result.reply, /명단버전은 봇이 자동으로 갱신/u);
+      assert.match(result.reply, /마지막에 저장된 양식의 명단이 반영/u);
       assert.match(result.reply, /구인상세 모집코드/u);
       assert.match(result.reply, /구인마감 모집코드 또는 모집코드ㅉ/u);
     }

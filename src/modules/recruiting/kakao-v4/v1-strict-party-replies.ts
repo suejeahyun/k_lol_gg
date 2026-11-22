@@ -1,6 +1,6 @@
 import type { KakaoOpenChatStatusDto } from "../kakao-assistant/domain";
 import { partyCopyReference } from "../application/party-copy-reference";
-import { recruitFormIdentityLines } from "../domain/kakao-recruit-reference";
+import { parseRecruitFormReference, recruitFormIdentityLines } from "../domain/kakao-recruit-reference";
 
 type Party = KakaoOpenChatStatusDto["parties"][number];
 
@@ -103,14 +103,15 @@ function detailBlock(party: Party) {
   return lines.join("\n");
 }
 
-function compactCopyForm(party: Pick<Party, "recruitNumber" | "type" | "title" | "maximumMembers" | "members" | "startTimeText" | "gameInfo">, formCode: string) {
+function compactCopyForm(party: Pick<Party, "recruitNumber" | "recruitDate" | "type" | "title" | "maximumMembers" | "members" | "startTimeText" | "gameInfo">, formCode: string) {
   const main = party.members.filter((member) => !member.substitute);
   const reserves = party.members.filter((member) => member.substitute).sort((a, b) => a.slotNo - b.slotNo);
   const title = compactTitle({ ...party, title: party.type === "ARAM" && /증바람/u.test(party.title) ? "증바람" : "" });
   const editable = party.type === "PARTY_NUMBER";
+  const recruitCode = editable ? parseRecruitFormReference(formCode)?.code : null;
   const lines = [
     `[파티 #${party.recruitNumber}] ${title} · ${main.length}/${party.maximumMembers}명`,
-    ...(editable ? [...recruitFormIdentityLines(formCode), "──────────────",
+    ...(editable ? [`운영일: ${party.recruitDate}`, ...(recruitCode ? [`모집코드: ${recruitCode}`] : []), "──────────────",
       `시작 시간 : ${editableMetadata(party.startTimeText)}`, `게임 종류 : ${editableMetadata(party.gameInfo)}`]
       : [`시작: ${party.startTimeText ?? "미정"}`, `게임: ${party.gameInfo ?? "미정"}`]),
     "",
@@ -137,7 +138,7 @@ export function v1StrictPartyTemplate(input: Readonly<{
   formCode?: string;
 }>) {
   if (input.formCode) return compactCopyForm({
-    recruitNumber: input.recruitNumber, type: input.partyType, title: input.title,
+    recruitNumber: input.recruitNumber, recruitDate: input.recruitDate, type: input.partyType, title: input.title,
     maximumMembers: input.maximumMembers, members: [], startTimeText: "미정", gameInfo: "미정",
   }, input.formCode);
   const lines = [

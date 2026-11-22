@@ -1,5 +1,5 @@
 import type { RecruitPartyType } from "../domain/recruiting";
-import { formatRecruitFormReference, parseRecruitFormReference } from "../domain/kakao-recruit-reference";
+import { formatRecruitFormReference, normalizeRecruitCode, parseRecruitFormReference } from "../domain/kakao-recruit-reference";
 
 const NUMBERED_ROW = /^\s*([0-9０-９]{1,2})(?:\s*\\?[.)．。）]|\s+)\s*(.*?)\s*$/u;
 const POSITION_ROW = /^\s*(TOP|JUG|JGL|JG|MID|ADC|AD|SUP|탑|정글|미드|원딜|서폿|서포터)(?:\s*\\?[.:：．。]|\s+)\s*(.*?)\s*$/iu;
@@ -85,6 +85,7 @@ export type ParsedPartyForm = Readonly<{
   submittedTitle: ParsedPartyTitle | null;
   slots: readonly ParsedPartySlot[];
   operatingDate: ParsedPartyMetadata;
+  numberedCopy: boolean;
   saveReference: string | null;
   startTime: ParsedPartyMetadata;
   gameInfo: ParsedPartyMetadata;
@@ -403,8 +404,11 @@ export function parsePartyForm(input: string): ParsedPartyForm {
     diagnostics.push(diagnostic("INVALID_RECRUIT_NUMBER", null, "recruitNumber"));
   }
   const compactHeader = /^\s*\/?\[파티\s*#\d+\]/mu.test(input.normalize("NFKC"));
-  if ((hasRecruitIdentity && !recruitIdentity) ||
-      (compactHeader && !recruitIdentity && (saveReference === null || !/^[A-Z2-9]{5}-[A-Z2-9]{5}$/u.test(saveReference))) ||
+  const numberedCopy = compactHeader && selectedTitle?.partyType === "PARTY_NUMBER" && typeof onlyRecruitNumber === "number" &&
+    operatingDate.field.state === "PRESENT_VALUE" && references.length === 0 && versions.length === 0 &&
+    identityLines.length === codes.length && (codes.length === 0 || codes.length === 1 && normalizeRecruitCode(codes[0]));
+  if ((hasRecruitIdentity && !recruitIdentity && !numberedCopy) ||
+      (compactHeader && !numberedCopy && !recruitIdentity && (saveReference === null || !/^[A-Z2-9]{5}-[A-Z2-9]{5}$/u.test(saveReference))) ||
       references.length > 1 || (!recruitIdentity && saveReference !== null && !/^(?:\d{4}-\d{2}-\d{2} \/ P[a-f0-9]{32}-R\d+|[A-Z2-9]{5}-[A-Z2-9]{5})$/u.test(saveReference))) {
     diagnostics.push(diagnostic("INVALID_SAVE_REFERENCE", null, "saveReference"));
   }
@@ -429,6 +433,7 @@ export function parsePartyForm(input: string): ParsedPartyForm {
     submittedTitle: selectedTitle,
     slots: Object.freeze(slots),
     operatingDate: operatingDate.field,
+    numberedCopy: Boolean(numberedCopy),
     saveReference,
     startTime: start.field,
     gameInfo: game.field,

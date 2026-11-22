@@ -138,7 +138,7 @@ function openStatus(): KakaoOpenChatStatusDto {
 test("fixed party code pins copy edits and expired-form recovery to the original UUID across days", async () => {
   const original = { ...openStatus().parties[0]!, formCode: "ABCDE-23456@4", recruitDate: "2026-10-13" };
   const now = Date.parse("2026-10-14T00:00:00Z") / 1_000;
-  const text = v1StrictPartyDetailReply(original, 7).replace("2.\n", "2. 신규\n");
+  const text = v1StrictPartyDetailReply(original, 7).replace(/^운영일: .*$/mu, "명단버전: 4").replace("2.\n", "2. 신규\n");
   const request = { ...context, now: new Date(now * 1_000), envelope: { ...context.envelope, text, timestamp: now } };
   const canonical = canonicalizeKakaoV4Command(classifyKakaoV4Command({ profileId: "RECRUIT", text }), request.envelope, new Date((request.envelope).timestamp * 1_000));
   assert.ok(canonical?.domain === "PARTY" && canonical.action === "SYNC");
@@ -158,13 +158,13 @@ test("fixed party code pins copy edits and expired-form recovery to the original
     assert.equal(detail.partyTarget.partyId, original.id);
     assert.equal(detail.partyTarget.recruitDate, "2026-10-13");
     assert.match(result.legacyReply, /모집코드: ABCDE-23456/u);
-    assert.match(result.legacyReply, /명단버전: 5/u);
+    assert.match(result.legacyReply, /운영일: 2026-10-13/u);
   }
 });
 
 test("fixed party code never falls back to today's number when missing, closed, or pasted onto another number", async () => {
   const original = { ...openStatus().parties[0]!, formCode: "ABCDE-23456@4" };
-  const text = v1StrictPartyDetailReply(original, 7);
+  const text = v1StrictPartyDetailReply(original, 7).replace(/^운영일: .*$/mu, "명단버전: 4");
   const command = canonicalizeKakaoV4Command(classifyKakaoV4Command({ profileId: "RECRUIT", text }), { ...context.envelope, text }, new Date(context.envelope.timestamp * 1_000));
   assert.ok(command?.domain === "PARTY" && command.action === "SYNC");
   for (const target of [null, ...["FINISHED", "CANCELED", "RESET"].map(status => ({ id: original.id, revision: 4,
@@ -176,6 +176,24 @@ test("fixed party code never falls back to today's number when missing, closed, 
     assert.equal(state.resolved.length, 0);
     assert.equal(state.statusCalls.length, 0);
   }
+});
+
+test("numbered copies resolve the original operating date by number without looking up the displayed code", async () => {
+  const original = { ...openStatus().parties[0]!, formCode: "ABCDE-23456@4", recruitDate: "2026-10-13" };
+  const now = new Date("2026-10-14T03:00:00Z");
+  const text = v1StrictPartyDetailReply(original, 7).replace("2.\n", "2. 신규\n");
+  const state = harness({ recruitCodeTarget: null });
+  const envelope = { ...context.envelope, text };
+  const canonical = canonicalizeKakaoV4Command(classifyKakaoV4Command({ profileId: "RECRUIT", text }), envelope, now);
+  assert.ok(canonical?.domain === "PARTY" && canonical.action === "SYNC");
+  await state.dispatcher.dispatch({ ...context, envelope, now }, canonical);
+  assert.deepEqual(state.resolved[0], { kind: "PARTY", sourceRoomId: context.authorization.roomId,
+    recruitDate: "2026-10-13", recruitNumber: 7, allowedPartyStatuses: ["DRAFT", "IN_PROGRESS"] });
+  const handled = state.handled[0];
+  if (handled?.type !== "SYNC_PARTY") assert.fail("expected numbered sync");
+  assert.equal(handled.payload.copyGuard?.numberedCopy, true);
+  assert.equal(handled.payload.copyGuard?.operatingDate, "2026-10-13");
+  assert.equal(handled.payload.copyGuard?.saveReference, null);
 });
 
 test("fixed-code detail, close and member commands retain the resolved UUID and operating date", async () => {
@@ -521,7 +539,7 @@ test("R24 party creation shows empty metadata, all slots and the code below the 
       },
     });
     assert.equal(result.legacyReply, [
-      "[파티 #8] 5인 파티 · 0/5명", "양식코드: ABCDE-23456", "──────────────",
+      "[파티 #8] 5인 파티 · 0/5명", "운영일: 2026-09-10", "──────────────",
       "시작 시간 : ", "게임 종류 : ", "", "1.", "2.", "3.", "4.", "5.", "", "예비 1.",
     ].join("\n"));
     const created = state.handled[0];
@@ -536,7 +554,8 @@ test("party copy saves return the overview while unchanged stale copies retain e
   for (const unchanged of [false, true]) {
     const state = harness({ partyFormCode: "ABCDE-23456", partyCopyAddedNames: unchanged ? [] : ["민규"], partyCopyChanged: !unchanged });
     const detail = await state.dispatcher.dispatch(context, { domain: "PARTY", action: "DETAIL", target: { recruitDate: "2026-09-10", recruitNumber: 7 } });
-    const text = unchanged ? detail.legacyReply : detail.legacyReply.replace("2.\n", "2. 민규\n");
+    const legacyForm = detail.legacyReply.replace(/^운영일: .*$/mu, "양식코드: ABCDE-23456");
+    const text = unchanged ? legacyForm : legacyForm.replace("2.\n", "2. 민규\n");
     const submittedEnvelope = { ...context.envelope, text, eventId: `event-compact-party-${unchanged}` };
     const canonical = canonicalizeKakaoV4Command(classifyKakaoV4Command({ profileId: "RECRUIT", text }), submittedEnvelope, new Date((submittedEnvelope).timestamp * 1_000));
     if (canonical?.domain !== "PARTY" || canonical.action !== "SYNC") assert.fail("compact form must route as party sync");
@@ -548,14 +567,14 @@ test("party copy saves return the overview while unchanged stale copies retain e
     assert.equal(saved.payload.members.length, unchanged ? 1 : 2);
     assert.match(result.legacyReply, unchanged ? /^이번 요청으로 변경된 내용은 없어요\./u : /^✅ 파티수정 완료 · #7\n\n📋 현재 구인/u);
     if (unchanged) assert.match(result.legacyReply, /예전 양식의 빈칸.*구인상세 7 삭제 이름/u);
-    if (unchanged) assert.match(result.legacyReply, /양식코드: ABCDE-23456/u);
+    if (unchanged) assert.match(result.legacyReply, /운영일: 2026-09-10/u);
     else assert.doesNotMatch(result.legacyReply, /양식코드:/u);
     const lookup = state.statusCalls.at(-1) as { projection: string; afterMutation: boolean; partyTarget: unknown };
     assert.equal(lookup.projection, "PARTY");
     assert.equal(lookup.afterMutation, true);
     assert.deepEqual(lookup.partyTarget, unchanged ? { recruitDate: "2026-09-10", recruitNumber: 7 } : undefined);
     assert.equal(result.legacyReply.match(/\[파티 #7\]/gu)?.length, 1);
-    assert.doesNotMatch(result.legacyReply, /운영일|저장기준|주최자/u);
+    assert.doesNotMatch(result.legacyReply, /저장기준|주최자/u);
     const copiedAgain = canonicalizeKakaoV4Command(classifyKakaoV4Command({ profileId: "RECRUIT", text: result.legacyReply }), { ...submittedEnvelope, text: result.legacyReply }, new Date(submittedEnvelope.timestamp * 1_000));
     if (unchanged) assert.equal(copiedAgain?.action, "SYNC", "recovery reply must remain editable");
     else assert.notEqual(copiedAgain?.action, "SYNC", "overview must not be accepted as a roster edit");

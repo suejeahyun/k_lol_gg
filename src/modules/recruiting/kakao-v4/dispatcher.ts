@@ -1008,9 +1008,9 @@ export class KakaoV4CommandDispatcher {
       });
     } else {
       const automaticRecruitNumber = command.target.recruitNumber === null;
-      if (automaticRecruitNumber && command.payload.parsedForm?.saveReference) {
+      if (automaticRecruitNumber && (command.payload.parsedForm?.saveReference || command.payload.parsedForm?.numberedCopy)) {
         return Object.freeze({ kind: "PARTY", action: command.action, aggregate: null,
-          legacyReply: "저장하지 않았어요. 양식코드가 있는 명단의 모집번호를 바꿀 수 없어요. 상세 번호로 최신 양식을 받아 주세요.", replayed: false });
+          legacyReply: "저장하지 않았어요. 복사한 명단의 모집번호를 바꿀 수 없어요. 상세 번호로 양식을 받아 주세요.", replayed: false });
       }
       const target = command.target.recruitNumber !== null
         ? await this.dependencies.recruiting.resolveCompatTarget({
@@ -1036,8 +1036,9 @@ export class KakaoV4CommandDispatcher {
             payload: {
               members: command.payload.members,
               copyGuard: command.payload.parsedForm ? {
-                operatingDate: command.target.partyId ? command.target.recruitDate : recruitingOperatingDateKey(context.now!),
+                operatingDate: command.target.partyId || command.payload.parsedForm.numberedCopy ? command.target.recruitDate : recruitingOperatingDateKey(context.now!),
                 saveReference: command.payload.parsedForm.saveReference,
+                ...(command.payload.parsedForm.numberedCopy ? { numberedCopy: true } : {}),
                 submittedPartyType: command.payload.parsedForm.submittedTitle?.partyType,
                 submittedMaximumMembers: command.payload.parsedForm.submittedTitle?.maximumMembers,
               } : undefined,

@@ -353,7 +353,8 @@ export class RecruitingCommandHandler {
     const current = partyCommand ? party : scrim;
     if (create ? current !== null : current === null) throw new RecruitingApplicationError(create ? "ALREADY_EXISTS" : "NOT_FOUND", create ? "Recruit aggregate already exists." : "Recruit aggregate does not exist.");
     const storedCopy = command.type === "SYNC_PARTY" && isPartyFormCode(command.payload.copyGuard?.saveReference);
-    const appliesToLatestLockedAggregate = PARTY_MEMBER_TYPES.has(command.type) || SCRIM_PARTICIPANT_TYPES.has(command.type) || storedCopy;
+    const numberedCopy = command.type === "SYNC_PARTY" && command.payload.copyGuard?.numberedCopy === true;
+    const appliesToLatestLockedAggregate = PARTY_MEMBER_TYPES.has(command.type) || SCRIM_PARTICIPANT_TYPES.has(command.type) || storedCopy || numberedCopy;
     if (create ? command.metadata.expectedRevision !== 0 : !appliesToLatestLockedAggregate && current!.revision !== command.metadata.expectedRevision) throw new RecruitingApplicationError("REVISION_CONFLICT", "Recruit aggregate revision changed.");
 
     const now = this.dependencies.clock.now();
@@ -514,14 +515,16 @@ export class RecruitingCommandHandler {
 function sync(command: Extract<RecruitingCommand, { type: "SYNC_PARTY" }>, party: RecruitParty, now: Date, storedBase?: JsonObject | null) {
   const guard = command.payload.copyGuard;
   const shortCode = isPartyFormCode(guard?.saveReference);
+  const numberedCopy = guard?.numberedCopy === true;
   if (guard && (guard.operatingDate !== party.recruitDate ||
+      numberedCopy && (party.type !== "PARTY_NUMBER" || guard.saveReference !== null) ||
       guard.submittedPartyType !== undefined && guard.submittedPartyType !== party.type ||
       guard.submittedMaximumMembers !== undefined && guard.submittedMaximumMembers !== party.maximumMembers ||
       (!shortCode && guard.saveReference !== null && guard.saveReference !== partyCopyReference(party)))) {
     throw new RecruitingApplicationError("REVISION_CONFLICT", "PARTY_COPY_CONFLICT");
   }
   const base = shortCode ? readPartyCopySnapshot(storedBase ?? null, party) : party;
-  const editableCopy = shortCode && party.type === "PARTY_NUMBER";
+  const editableCopy = numberedCopy || shortCode && party.type === "PARTY_NUMBER";
   if (editableCopy) {
     const patches = command.payload.slotPatches;
     const observed = new Set(patches?.filter((patch) => patch.state !== "ABSENT")
@@ -530,11 +533,11 @@ function sync(command: Extract<RecruitingCommand, { type: "SYNC_PARTY" }>, party
         !["PRESENT_VALUE", "PRESENT_EMPTY"].includes(command.payload.gameInfoState ?? "ABSENT") ||
         Array.from({ length: base.maximumMembers }, (_, index) => index + 1).some((slot) => !observed.has(`MAIN:${slot}`)) ||
         !patches.some((patch) => patch.substitute && patch.state !== "ABSENT") ||
-        base.members.some((member) => member.substitute && !observed.has(`SUB:${member.slotNo}`))) {
+        !numberedCopy && base.members.some((member) => member.substitute && !observed.has(`SUB:${member.slotNo}`))) {
       throw new Error("PARTY_COPY_INCOMPLETE");
     }
   }
-  const submittedMembers = command.payload.slotPatches ? mergeRecruitPartySlotPatches(base, command.payload.slotPatches) : command.payload.members;
+  const submittedMembers = !numberedCopy && command.payload.slotPatches ? mergeRecruitPartySlotPatches(base, command.payload.slotPatches) : command.payload.members;
   const metadataValue = (value: string | null | undefined, state: string | undefined, fallback: string | null) =>
     state === "PRESENT_EMPTY" ? null : state === "ABSENT" || value === undefined ? fallback : value;
   const submittedTime = metadataValue(command.payload.startTimeText, command.payload.startTimeState, base.startTimeText) || "미정";
@@ -544,13 +547,15 @@ function sync(command: Extract<RecruitingCommand, { type: "SYNC_PARTY" }>, party
     submittedTime !== base.startTimeText || submittedGame !== base.gameInfo || submittedOrganizer !== base.organizerText ||
     base.startTimeText !== party.startTimeText || base.gameInfo !== party.gameInfo || base.organizerText !== party.organizerText
   )) throw new Error("PARTY_COPY_METADATA");
-  const edits = editableCopy ? mergePartyCopyEdits(base, party, {
+  const edits = numberedCopy ? {
+    members: submittedMembers, startTimeText: submittedTime, gameInfo: submittedGame, organizerText: submittedOrganizer,
+  } : editableCopy ? mergePartyCopyEdits(base, party, {
     members: submittedMembers, startTimeText: submittedTime, gameInfo: submittedGame, organizerText: submittedOrganizer,
   }) : null;
   const members = edits?.members ?? (guard ? mergePartyCopyAdditions(base, party, submittedMembers) : submittedMembers);
   const updated = syncRecruitParty({
     party,
-    expectedRevision: shortCode ? party.revision : command.metadata.expectedRevision,
+    expectedRevision: shortCode || numberedCopy ? party.revision : command.metadata.expectedRevision,
     members,
     startTimeText: edits?.startTimeText ?? (guard && party.status === "DRAFT" && !command.payload.startTimeText ? "미정" : command.payload.startTimeText),
     startTimeState: edits || guard && party.status === "DRAFT" && !command.payload.startTimeText ? "PRESENT_VALUE" : command.payload.startTimeState,
@@ -569,7 +574,7 @@ function sync(command: Extract<RecruitingCommand, { type: "SYNC_PARTY" }>, party
     const identity = (name: string) => name.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase();
     const names = updated.members.map((member) => identity(member.name));
     if (new Set(names).size !== names.length) throw new RecruitingApplicationError("AMBIGUOUS_MEMBER", "PARTY_COPY_DUPLICATE_NAME");
-    if (guard.saveReference === null && party.status !== "DRAFT") {
+    if (!numberedCopy && guard.saveReference === null && party.status !== "DRAFT") {
       const preserved = party.members.every((member) => updated.members.some((next) => next.slotNo === member.slotNo && next.substitute === member.substitute && next.position === member.position && next.name === member.name));
       if (!preserved || updated.startTimeText !== party.startTimeText || updated.gameInfo !== party.gameInfo || updated.organizerText !== party.organizerText || updated.scheduledStartAt?.getTime() !== party.scheduledStartAt?.getTime()) {
         throw new RecruitingApplicationError("REVISION_CONFLICT", "PARTY_COPY_CONFLICT");

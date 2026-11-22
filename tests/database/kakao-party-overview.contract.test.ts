@@ -138,7 +138,8 @@ test("public codes, server-day originals, reserve commands and cross-day fresh-s
     const ahead = new Date("2099-11-28T06:00:00+09:00");
     const detail = await request(`구인상세 ${oldCard.recruitCode}`, ahead);
     assert.match(detail.reply, new RegExp(`모집코드: ${oldCard.recruitCode}`));
-    assert.match(detail.reply, /명단버전: 1/);
+    assert.match(detail.reply, /운영일: 2099-11-27/);
+    assert.doesNotMatch(detail.reply, /명단버전/);
     const base = await database.transaction(tx => loadKakaoRecruitFormSnapshot(tx, { kind: "PARTY", scopeHash, targetId: oldId,
       operatingDate: recruitingOperatingDateKey(now), now, code: originals.get(oldId)! }));
     assert.ok(base, "the original remains valid for the real server operating day despite +240 seconds client skew");
@@ -166,6 +167,14 @@ test("public codes, server-day originals, reserve commands and cross-day fresh-s
     const reserveReplay = await execute(reserveRequest);
     assert.equal(reserveReplay.replayed, true, "numeric add retry keeps the original UUID even with a new day's identical number");
     assert.match(reserveReplay.reply, new RegExp(`모집코드: ${oldCard.recruitCode}`));
+    assert.deepEqual((await database.select().from(recruitParties).where(eq(recruitParties.id, todayId)))[0]!.membersJson, members);
+    const copied = detail.reply.replace(/^모집코드: .*\n/mu, "");
+    const firstCopy = await request(copied.replace(/^1\.$/mu, "1. 합성먼저"));
+    assert.match(firstCopy.reply, /파티수정 완료/u);
+    const lastCopy = await request(copied.replace(/^1\.$/mu, "1. 합성마지막"));
+    assert.match(lastCopy.reply, /파티수정 완료/u);
+    assert.deepEqual((await database.select().from(recruitParties).where(eq(recruitParties.id, oldId)))[0]!.membersJson,
+      [{ name: "합성마지막", position: null, slotNo: 1, substitute: false }, members[0]]);
     assert.deepEqual((await database.select().from(recruitParties).where(eq(recruitParties.id, todayId)))[0]!.membersJson, members);
     const replayInput = { actorPrincipalId: `bot:kakao:v4:install-${suffix}`, eventId: reserveRequest.eventId,
       bodyDigestHex: createHash("sha256").update(JSON.stringify(reserveRequest)).digest("hex"), sourceRoomId: roomId,

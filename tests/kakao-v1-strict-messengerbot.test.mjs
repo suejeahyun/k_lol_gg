@@ -384,7 +384,7 @@ test("R24 compact copy forms keep complete success and pending envelopes in one 
   }
 });
 
-test("fixed party code and roster version survive one signed phone request unchanged", async () => {
+test("numbered and versioned party forms survive one signed phone request unchanged", async () => {
   const artifact = await readFile(artifactPath, "utf8");
   const forms = JSON.parse(execFileSync(process.execPath, ["--import", "tsx", "-e", `
     const { v1StrictPartyTemplate } = require("./src/modules/recruiting/kakao-v4/v1-strict-party-replies.ts");
@@ -394,7 +394,8 @@ test("fixed party code and roster version survive one signed phone request uncha
     )));
   `], { cwd: root, encoding: "utf8" }));
   for (const form of forms) {
-    assert.match(form, /모집코드: ABCDE-23456\n명단버전: 2/u);
+    assert.match(form, /모집코드: ABCDE-23456/u);
+    assert.match(form, form.startsWith("[파티 #9] 5인") ? /운영일: 2026-10-14/u : /명단버전: 2/u);
     for (const text of [form, `/${form}`, `✅ 저장했어요.\n\n${form}`, form.replaceAll("\n", "\r\n")]) {
       const runtime = evaluate(artifact, { responseBody: { reply: "신청 저장: 합성참가" } });
       assert.deepEqual(replyFor(runtime, text), ["신청 저장: 합성참가"]);
@@ -454,7 +455,7 @@ test("R24 actual server-rendered party and inhouse templates accept one name thr
   `], { cwd: root, encoding: "utf8" }));
   assert.equal(forms.length, 11);
   for (const form of forms) {
-    assert.match(form.text, /양식코드: ABCDE-23456/u);
+    assert.match(form.text, /운영일: 2026-09-20|양식코드: ABCDE-23456/u);
     assert.match(form.text, /민규/u);
     const runtime = evaluate(artifact, { responseBody: { reply: "신청 저장: 민규\n\n" + form.text } });
     assert.deepEqual(replyFor(runtime, form.text), ["신청 저장: 민규\n\n" + form.text]);

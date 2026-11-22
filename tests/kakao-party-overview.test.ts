@@ -32,14 +32,15 @@ test("ADR0011 overview includes all 99 numbers, bounds only summaries and keeps 
 test("ADR0011 blank numbered draft round-trips CRLF and an optional display separator", () => {
   const form = v1StrictPartyTemplate({ recruitNumber: 24, recruitDate: "2026-09-22", partyType: "PARTY_NUMBER",
     title: "5인 파티", maximumMembers: 5, formCode: "ABCDE-23456" });
-  assert.deepEqual(form.split("\n").slice(0, 5), ["[파티 #24] 5인 파티 · 0/5명", "양식코드: ABCDE-23456", "──────────────", "시작 시간 : ", "게임 종류 : "]);
+  assert.deepEqual(form.split("\n").slice(0, 5), ["[파티 #24] 5인 파티 · 0/5명", "운영일: 2026-09-22", "──────────────", "시작 시간 : ", "게임 종류 : "]);
   for (const input of [form, form.replace("──────────────\n", ""), form.replaceAll("\n", "\r\n")]) {
     const parsed = parsePartyForm(input);
     assert.equal(parsed.decision, "EXACT");
     assert.equal(parsed.startTime.state, "PRESENT_EMPTY");
     assert.equal(parsed.gameInfo.state, "PRESENT_EMPTY");
     assert.equal(parsed.slots.filter((slot) => slot.state === "PRESENT_VALUE").length, 0);
-    assert.equal(parsed.saveReference, "ABCDE-23456");
+    assert.equal(parsed.saveReference, null);
+    assert.equal(parsed.numberedCopy, true);
   }
   assert.equal(v1StrictPartyStatusReply([{ ...party(24), status: "DRAFT" }]), "📋 현재 구인\n\n현재 모집 중인 파티가 없습니다.");
 });
