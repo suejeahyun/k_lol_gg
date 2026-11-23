@@ -1,5 +1,9 @@
 # K-LOL.GG V2 상태
 
+## 2026-11-23 파티 명단 복구·운영 가시성 1.0.0 운영 반영
+
+번호형 파티 저장의 인원 변경 요약과 직전 명단 복구, 관리자 홈 점검 목록, 사이트 업무 결과 지표를 운영에 반영했다. 서버 health와 휴대폰의 KLOLMain 재컴파일 후 활성 상태를 확인했다. 운영 알림 companion은 별도 등록 대기이며 실제 카카오 테스트방 왕복은 미확인이다. [배포 및 복구 기록](operations/KAKAO_RELEASE_AND_ALERTS_RUNBOOK.md) · [검증](qa-evidence/operations-reliability-2026-11-23/README.md)
+
 ## 2026-10-18 내전 드래그·이름 복사 2.1.0 운영 반영
 
 source `6964bb58eefc166d1341b8bdc24e73eb00a93613`, tag `inhouse-fairness-v2.1.0`. 드래그 전용 수동 교환과 모바일 자동 스크롤, 즉시 공통 점수 미리보기, 권한이 확인된 등록 이름 표시, BLUE/RED 이름 두 줄 복사를 적용했다.

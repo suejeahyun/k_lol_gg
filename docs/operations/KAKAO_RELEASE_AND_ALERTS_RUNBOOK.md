@@ -4,6 +4,7 @@
 
 | 배포 | 서버 근거 | 휴대폰 근거 | 복구 |
 | --- | --- | --- | --- |
+| 2026-11-23 파티 명단 복구와 운영 지표 | `f5b8aa1bdbf740f60d360ab635dc926fa3d83352`, [Vercel 배포](https://vercel.com/tjdmswo11-3715s-projects/k-lol-gg/ASU492TArMemt7HX7P59fRWxa5Fy), 운영 health `ready`, 새 도움말 HTTP 200, 익명 운영 알림 요청 HTTP 401 | KLOLMain SHA-256 `ba5c50e01db18f0a73a85cf0d55edfe67bf805eaaae38242f210e319ae7913d6`, 파일 대조·재컴파일 후 활성 상태 확인. 별도 알림 봇 등록 및 카카오 테스트방 왕복 대기 | [직전 서버 배포](https://vercel.com/tjdmswo11-3715s-projects/k-lol-gg/887QfiCAwGJnqa6SiXkSx49gbs1g), 직전 KLOLMain의 SHA-256은 아래 행 참조 |
 | 2026-11-22 번호형 파티 복사 저장 | `725a85148fca684f4814a8b3be3a98938dc4706e`, [Vercel 성공 기록](https://vercel.com/tjdmswo11-3715s-projects/k-lol-gg/887QfiCAwGJnqa6SiXkSx49gbs1g), 운영 `/help/kakao` HTTP 200 및 새 문구 확인 | MessengerBot R 0.7.29a, KLOLMain 설치본 SHA-256 `e3f6e2da9dbd7591c8f09bb96bad6412c83084dfd928ea7b4322b0272dc31364`, 파일 대조 및 컴파일 조작과 활성 상태 확인. 실제 메시지 왕복 미검증 | [직전 서버 배포](https://vercel.com/tjdmswo11-3715s-projects/k-lol-gg/DxjbihxUaZK21JUsQYgjep4dukpA), 직전 휴대폰 설치본 SHA-256 `f56193563d14b7d465a0f8218aecc1c654e86558b2eba3b4184184451476cf22`. 복구 후 상세에서 해당 버전의 양식을 새로 받는다. |
 
 새 배포에서는 같은 형식으로 커밋·배포 URL·운영 URL 확인·휴대폰 버전과 체크섬·실제 왕복 판정·복구 지점을 한 행에 남긴다. 개인 설치본과 인증 값은 로컬 비공개 위치에만 보관한다.
