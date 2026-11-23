@@ -4,12 +4,15 @@
 
 | 배포 | 서버 근거 | 휴대폰 근거 | 복구 |
 | --- | --- | --- | --- |
+| 2026-11-23 운영 알림 운영 환경 설정 | 소스 동일 `f5b8aa1bdbf740f60d360ab635dc926fa3d83352`, 배포 `dpl_7D9SdvenfaEXFVhfevN4LLoEfBiV` READY, 승인된 비밀값으로 운영 알림 API HTTP 200 확인 | 별도 KLOLOperationalAlerts 설치·컴파일 후 활성 확인. 운영진 수신 방 등록 및 실제 알림 수신은 대기 | 알림 봇을 끄고 전용 비밀값을 제거한다. 이전 운영 배포는 바로 아래 행 참조 |
 | 2026-11-23 파티 명단 복구와 운영 지표 | `f5b8aa1bdbf740f60d360ab635dc926fa3d83352`, [Vercel 배포](https://vercel.com/tjdmswo11-3715s-projects/k-lol-gg/ASU492TArMemt7HX7P59fRWxa5Fy), 운영 health `ready`, 새 도움말 HTTP 200, 익명 운영 알림 요청 HTTP 401 | KLOLMain SHA-256 `ba5c50e01db18f0a73a85cf0d55edfe67bf805eaaae38242f210e319ae7913d6`, 파일 대조·재컴파일 후 활성 상태 확인. 별도 알림 봇 등록 및 카카오 테스트방 왕복 대기 | [직전 서버 배포](https://vercel.com/tjdmswo11-3715s-projects/k-lol-gg/887QfiCAwGJnqa6SiXkSx49gbs1g), 직전 KLOLMain의 SHA-256은 아래 행 참조 |
 | 2026-11-22 번호형 파티 복사 저장 | `725a85148fca684f4814a8b3be3a98938dc4706e`, [Vercel 성공 기록](https://vercel.com/tjdmswo11-3715s-projects/k-lol-gg/887QfiCAwGJnqa6SiXkSx49gbs1g), 운영 `/help/kakao` HTTP 200 및 새 문구 확인 | MessengerBot R 0.7.29a, KLOLMain 설치본 SHA-256 `e3f6e2da9dbd7591c8f09bb96bad6412c83084dfd928ea7b4322b0272dc31364`, 파일 대조 및 컴파일 조작과 활성 상태 확인. 실제 메시지 왕복 미검증 | [직전 서버 배포](https://vercel.com/tjdmswo11-3715s-projects/k-lol-gg/DxjbihxUaZK21JUsQYgjep4dukpA), 직전 휴대폰 설치본 SHA-256 `f56193563d14b7d465a0f8218aecc1c654e86558b2eba3b4184184451476cf22`. 복구 후 상세에서 해당 버전의 양식을 새로 받는다. |
 
 새 배포에서는 같은 형식으로 커밋·배포 URL·운영 URL 확인·휴대폰 버전과 체크섬·실제 왕복 판정·복구 지점을 한 행에 남긴다. 개인 설치본과 인증 값은 로컬 비공개 위치에만 보관한다.
 
 ## 테스트방 왕복 확인
+
+2026-11-23에 휴대폰에서 전용 그룹 오픈채팅을 만들고 검색 허용을 껐다. 초대 링크는 운영 증거에 보존하지 않는다. 기존 봇의 운영 모집 범위를 그대로 재사용하지 않으며, 별도 검증 연결과 다른 발신 계정에서의 왕복은 아직 확인하지 않았다.
 
 1. 실제 운영 모집과 다른 인증 설치 범위 및 전용 카카오방에서 시작한다. 휴대폰 한 대 외에 실제 메시지를 보낼 별도의 계정 또는 기기가 필요하다.
 2. 합성 이름으로 `5인파티`를 만든 뒤 받은 명단에서 이름을 추가해 저장한다. 같은 사본을 두 번 고쳐 보내고 마지막 저장의 변경 인원수와 실제 명단이 일치하는지 확인한다.
