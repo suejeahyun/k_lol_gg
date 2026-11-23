@@ -98,8 +98,23 @@ export class PostgresUsageRepository {
         FROM scoped WHERE kind='page')
         SELECT previous AS "from", route AS "to",count(*)::int AS transitions,count(DISTINCT visitor_id)::int AS browsers
         FROM steps WHERE previous IS NOT NULL AND previous<>route GROUP BY previous,route ORDER BY transitions DESC,previous,route LIMIT 10`, values);
+      const workflows = await c.query<{ applicationConfirmed: number; applicationUnconfirmed: number; matchConfirmed: number; matchUnconfirmed: number; imageConfirmed: number; imageUnconfirmed: number; approvalMinutes: number | null; approvedSignups: number }>(`${scope}, first_approval AS (
+        SELECT a.id, min(e.created_at) AS approved_at, a.created_at
+        FROM auth.user_accounts a JOIN audit.events e ON e.target_type='USER_ACCOUNT' AND e.target_id=a.id::text
+        WHERE a.created_at >= $1 AND a.created_at < $2 AND a.role='USER' AND a.deleted_at IS NULL AND NOT(a.id=ANY($3::uuid[]))
+          AND e.created_at >= a.created_at AND e.action IN ('ACCOUNT_SIGNUP_AUTO_APPROVED', 'ACCOUNT_STATUS_APPROVED')
+        GROUP BY a.id, a.created_at)
+        SELECT count(*) FILTER (WHERE route='/applications' AND target='application.save-confirmed')::int AS "applicationConfirmed",
+          count(*) FILTER (WHERE route='/applications' AND target='application.save-unconfirmed')::int AS "applicationUnconfirmed",
+          count(*) FILTER (WHERE route='/matches/submit' AND target='match.create-confirmed')::int AS "matchConfirmed",
+          count(*) FILTER (WHERE route='/matches/submit' AND target='match.create-unconfirmed')::int AS "matchUnconfirmed",
+          count(*) FILTER (WHERE route='/matches/submit' AND target='match.image-confirmed')::int AS "imageConfirmed",
+          count(*) FILTER (WHERE route='/matches/submit' AND target='match.image-unconfirmed')::int AS "imageUnconfirmed",
+          (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM (approved_at - created_at)) / 60)::float8 FROM first_approval) AS "approvalMinutes",
+          (SELECT count(*)::int FROM first_approval) AS "approvedSignups"
+        FROM scoped WHERE kind='click' AND user_account_id IS NOT NULL`, values);
       await c.query("COMMIT");
-      return { coverage: coverage.rows[0], summary: summary.rows[0], daily: daily.rows, monthly: monthly.rows, popular: popular.rows, paths: paths.rows };
+      return { coverage: coverage.rows[0], summary: summary.rows[0], daily: daily.rows, monthly: monthly.rows, popular: popular.rows, paths: paths.rows, workflows: workflows.rows[0] };
     } catch (e) { await c.query("ROLLBACK"); throw e; }
     finally { c.release(); }
   }

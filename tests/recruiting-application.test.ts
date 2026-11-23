@@ -29,6 +29,7 @@ const bodyDigestHex = "ab".repeat(32);
 const scopes: Record<RecruitingCommand["type"], string> = {
   CREATE_PARTY: "bot:recruiting:party:create",
   SYNC_PARTY: "bot:recruiting:party:sync",
+  UNDO_PARTY_COPY: "bot:recruiting:party:undo-copy",
   PARTY_MEMBER_ADD: "bot:recruiting:party:member-add",
   PARTY_MEMBER_REMOVE: "bot:recruiting:party:member-remove",
   GET_PARTY_STATUS: "bot:recruiting:party:status",

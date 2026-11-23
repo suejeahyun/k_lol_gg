@@ -102,6 +102,7 @@ export type KakaoV4ScrimUpsertPayload = Readonly<{
 export type CanonicalKakaoV4Command =
   | Readonly<{ domain: "PARTY"; action: "CREATE"; payload: KakaoV4PartyCreatePayload }>
   | Readonly<{ domain: "PARTY"; action: "STATUS" }>
+  | Readonly<{ domain: "PARTY"; action: "UNDO_COPY"; recruitCode: string; revision: number }>
   | Readonly<{ domain: "PARTY"; action: "BY_CODE"; operation: "DETAIL" | "FINISH"; recruitCode: string }>
   | Readonly<{ domain: "PARTY"; action: "BY_CODE"; operation: "ADD_MEMBER" | "REMOVE_MEMBER"; recruitCode: string; name: string; reserve?: boolean }>
   | Readonly<{ domain: "PARTY"; action: "DETAIL"; target: KakaoV4RecruitTarget }>
@@ -548,6 +549,11 @@ export function canonicalizeKakaoV4Command(classification: KakaoV4CommandClassif
     }) });
   }
   if (classification.command === "PARTY_STATUS") return Object.freeze({ domain: "PARTY" as const, action: "STATUS" as const });
+  if (classification.command === "PARTY_UNDO_COPY") {
+    const code = normalizeRecruitCode(textParameter(parameters, "recruitCode") ?? "");
+    const revision = numberParameter(parameters, "revision");
+    return code && revision && Number.isSafeInteger(revision) ? Object.freeze({ domain: "PARTY" as const, action: "UNDO_COPY" as const, recruitCode: code, revision }) : null;
+  }
   if (classification.command === "PARTY_MEMBER_ADD" || classification.command === "PARTY_MEMBER_REMOVE") {
     const recruitNumber = numberParameter(parameters, "recruitNumber");
     const name = textParameter(parameters, "name");

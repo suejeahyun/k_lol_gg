@@ -50,7 +50,7 @@ export type RecruitingCommandHandlerDependencies = Readonly<{
   clock: RecruitingClockPort;
 }>;
 
-const PARTY_TYPES = new Set<RecruitingCommand["type"]>(["CREATE_PARTY", "SYNC_PARTY", "PARTY_MEMBER_ADD", "PARTY_MEMBER_REMOVE", "GET_PARTY_STATUS", "FINISH_PARTY", "CANCEL_PARTY", "RESET_PARTY"]);
+const PARTY_TYPES = new Set<RecruitingCommand["type"]>(["CREATE_PARTY", "SYNC_PARTY", "UNDO_PARTY_COPY", "PARTY_MEMBER_ADD", "PARTY_MEMBER_REMOVE", "GET_PARTY_STATUS", "FINISH_PARTY", "CANCEL_PARTY", "RESET_PARTY"]);
 const PARTY_MEMBER_TYPES = new Set<RecruitingCommand["type"]>(["PARTY_MEMBER_ADD", "PARTY_MEMBER_REMOVE"]);
 const SCRIM_PARTICIPANT_TYPES = new Set<RecruitingCommand["type"]>(["ADD_SCRIM_PARTICIPANT", "REMOVE_SCRIM_PARTICIPANT"]);
 const CREATE_TYPES = new Set<RecruitingCommand["type"]>(["CREATE_PARTY", "CREATE_SCRIM"]);
@@ -72,6 +72,9 @@ function canonicalInstant(value: string, label: string) {
 function validateAuthorization(command: RecruitingCommand) {
   const { actor } = command.metadata;
   canonicalIdentifier(actor.principalId, "actor.principalId");
+  if (command.type === "UNDO_PARTY_COPY" && !(actor.kind === "BOT" && actor.commandSource === "KAKAO_V4")) {
+    throw new RecruitingApplicationError("INVALID_AUTHORIZATION_INTENT", "Undo requires a signed Kakao V4 event.");
+  }
   if (actor.kind === "BOT") {
     canonicalIdentifier(actor.authorizationIntent.keyId, "authorizationIntent.keyId");
     canonicalIdentifier(actor.authorizationIntent.nonce, "authorizationIntent.nonce");
@@ -388,6 +391,18 @@ export class RecruitingCommandHandler {
           ? await this.dependencies.repository.loadPartyCopySnapshot?.(transaction, party!, command.payload.copyGuard!.saveReference!, now) ?? null
           : undefined);
         break;
+      case "UNDO_PARTY_COPY": {
+        const actor = command.metadata.actor;
+        const target = party!;
+        if (actor.kind !== "BOT" || target.status !== "IN_PROGRESS" || target.type !== "PARTY_NUMBER") throw new Error("PARTY_UNDO_UNAVAILABLE");
+        const reference = await this.dependencies.repository.findPartyUndoReference?.(
+          transaction, target, actor.authorizationIntent.senderId, new Date(now.getTime() - 10 * 60_000),
+        );
+        const original = reference ? await this.dependencies.repository.loadPartyCopySnapshot?.(transaction, target, reference, now) : null;
+        if (!original || original.revision !== target.revision - 1) throw new Error("PARTY_UNDO_UNAVAILABLE");
+        nextParty = syncRecruitParty({ party: target, expectedRevision: target.revision, members: readPartyCopySnapshot(original, target).members, now });
+        break;
+      }
       case "PARTY_MEMBER_ADD":
       case "PARTY_MEMBER_REMOVE": {
         try {
@@ -468,9 +483,18 @@ export class RecruitingCommandHandler {
     const formCode = partyCommand && command.metadata.actor.kind === "BOT" && command.metadata.actor.commandSource === "KAKAO_V4" &&
       (nextParty!.status === "DRAFT" || nextParty!.status === "IN_PROGRESS")
       ? await this.dependencies.repository.issuePartyCopySnapshot?.(transaction, nextParty!, now) : null;
+    const copyChanged = command.type === "SYNC_PARTY" && Boolean(command.payload.copyGuard) && nextParty!.revision !== party!.revision;
+    const copyAddedNames = copyChanged ? nextParty!.members.filter((member) => !party!.members.some((old) => old.name === member.name)).map((member) => member.name) : [];
+    const copyRemovedCount = copyChanged ? party!.members.filter((member) => !nextParty!.members.some((nextMember) => nextMember.name === member.name)).length : 0;
+    const copyMovedCount = copyChanged ? nextParty!.members.filter((member) => party!.members.some((old) =>
+      old.name === member.name && (old.slotNo !== member.slotNo || old.substitute !== member.substitute || old.position !== member.position))).length : 0;
+    const undoCopyReference = numberedCopy && copyChanged && party!.status === "IN_PROGRESS" &&
+      command.metadata.actor.kind === "BOT" && command.metadata.actor.commandSource === "KAKAO_V4" && (copyAddedNames.length > 0 || copyRemovedCount > 0 || copyMovedCount > 0)
+      ? await this.dependencies.repository.issuePartyCopySnapshot?.(transaction, party!, now) : null;
     const data = partyCommand ? { ...partyJson(nextParty!), ...(memberMutation ?? {}), ...(formCode ? { formCode } : {}),
+      ...(undoCopyReference ? { copyUndoAvailable: true } : {}),
       ...(command.type === "SYNC_PARTY" ? { registrationCreated: party!.status === "DRAFT" } : {}),
-      ...(command.type === "SYNC_PARTY" && command.payload.copyGuard ? { copyAddedNames: nextParty!.members.filter((member) => !party!.members.some((old) => old.name === member.name)).map((member) => member.name), copyChanged: nextParty!.revision !== party!.revision } : {}) }
+      ...(command.type === "SYNC_PARTY" && command.payload.copyGuard ? { copyAddedNames, copyChanged, copyRemovedCount, copyMovedCount } : {}) }
       : { ...scrimJson(nextScrim!), ...(memberMutation ?? {}) };
     const body: RecruitMutationBody = { aggregateKind: partyCommand ? "PARTY" : "SCRIM", aggregateId: next.id, revision: next.revision, status: next.status, commandType: command.type, data };
     const nowIso = now.toISOString();
@@ -478,7 +502,7 @@ export class RecruitingCommandHandler {
     if (mutationApplied) {
       if (partyCommand) await this.dependencies.repository.saveParty(transaction, { party: nextParty!, expectedRevision: appliesToLatestLockedAggregate ? party!.revision : command.metadata.expectedRevision, create });
       else await this.dependencies.repository.saveScrim(transaction, { scrim: nextScrim!, expectedRevision: appliesToLatestLockedAggregate ? scrim!.revision : command.metadata.expectedRevision, create });
-      const audit: RecruitingAuditEvent = { requestId: command.metadata.requestId, actorPrincipalId: command.metadata.actor.principalId, action: `RECRUITING_${command.type}`, targetType: partyCommand ? "RECRUIT_PARTY" : "SCRIM_RECRUIT", targetId: next.id, before: partyCommand ? partySnapshot(party) : scrimSnapshot(scrim), after: partyCommand ? partySnapshot(nextParty)! : scrimSnapshot(nextScrim)!, occurredAt: nowIso };
+      const audit: RecruitingAuditEvent = { requestId: command.metadata.requestId, actorPrincipalId: command.metadata.actor.principalId, action: `RECRUITING_${command.type}`, targetType: partyCommand ? "RECRUIT_PARTY" : "SCRIM_RECRUIT", targetId: next.id, before: partyCommand ? partySnapshot(party) : scrimSnapshot(scrim), after: partyCommand ? { ...partySnapshot(nextParty)!, ...(undoCopyReference ? { undoCopyReference } : {}) } : scrimSnapshot(nextScrim)!, occurredAt: nowIso };
       await this.dependencies.audit.append(transaction, audit);
       const outbox: RecruitingOutboxEvent = { id: `${command.metadata.requestId}:OUTBOX`, requestId: command.metadata.requestId, aggregateType: partyCommand ? "RECRUIT_PARTY" : "SCRIM_RECRUIT", aggregateId: next.id, aggregateRevision: next.revision, eventType: `RECRUITING_${command.type}`, dedupeKey: `${next.id}:${next.revision}:${command.type}`, payload: { aggregateId: next.id, revision: next.revision, status: next.status, commandType: command.type }, occurredAt: nowIso };
       await this.dependencies.outbox.append(transaction, outbox);

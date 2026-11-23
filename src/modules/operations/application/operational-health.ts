@@ -60,3 +60,16 @@ export function operationalHealthStatuses(snapshot: OperationalHealthSnapshot): 
       : !siteNotices.lastAuthenticatedAt || olderThan(siteNotices.lastAuthenticatedAt, now, 2 * MINUTE) ? "UNVERIFIED" : "CLEAR",
   };
 }
+
+export const operationalAlertDestinations = {
+  dailyClose: { label: "카카오 06시 마감", href: "/admin/kakao/recruits/logs" },
+  statistics: { label: "경기 통계 반영", href: "/admin/balance" },
+  riot: { label: "Riot 연동", href: "/admin/riot" },
+  siteNotices: { label: "카카오 충원 알림", href: "/admin/kakao/settings" },
+} as const;
+
+export function operationalAlertStatuses(snapshot: OperationalHealthSnapshot) {
+  const { dailyClose, statistics, riot, siteNotices } = operationalHealthStatuses(snapshot);
+  // Missing evidence after the daily grace period is actionable even without a failed run row.
+  return { dailyClose: !snapshot.dailyClose ? "ATTENTION" as const : dailyClose, statistics, riot, siteNotices };
+}

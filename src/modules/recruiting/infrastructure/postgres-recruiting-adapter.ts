@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 
-import { and, count, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, gte, inArray, isNull, sql } from "drizzle-orm";
 
 import {
   ADMIN_MUTATION_SESSION_POLICY,
@@ -490,6 +490,19 @@ export class PostgresRecruitingAdapter implements
       kind: "PARTY", scopeHash: sha256(party.sourceRoomId), targetId: party.id,
       operatingDate: party.recruitDate, code, now,
     });
+  }
+
+  async findPartyUndoReference(context: RecruitingTransactionContext, party: RecruitParty, senderId: string, since: Date) {
+    const [event] = await this.transactionFor(context).select({ after: auditEvents.afterJson }).from(auditEvents).where(and(
+      eq(auditEvents.targetType, "RECRUIT_PARTY"),
+      eq(auditEvents.targetId, party.id),
+      eq(auditEvents.action, "RECRUITING_SYNC_PARTY"),
+      gte(auditEvents.createdAt, since),
+      sql`${auditEvents.afterJson}->>'revision' = ${String(party.revision)}`,
+      sql`${auditEvents.metadataJson}->>'senderId' = ${senderId}`,
+    )).orderBy(desc(auditEvents.id)).limit(1);
+    const reference = event?.after?.undoCopyReference;
+    return typeof reference === "string" && parseRecruitFormReference(reference) ? reference : null;
   }
 
   async allocateNextPartyIdentityForUpdate(

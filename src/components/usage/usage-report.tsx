@@ -11,6 +11,10 @@ export function UsageReportView({ report, range, enabled }: { report: UsageRepor
   const hasCoverage = collected.length > 0;
   const dailyAverage = collected.length ? collected.reduce((sum, day) => sum + day.browsers, 0) / collected.length : null;
   const s = report.summary;
+  const w = report.workflows;
+  const applicationAttempts = w.applicationConfirmed + w.applicationUnconfirmed;
+  const matchAttempts = w.matchConfirmed + w.matchUnconfirmed;
+  const imageAttempts = w.imageConfirmed + w.imageUnconfirmed;
   const max = Math.max(1, ...collected.map((day) => day.browsers));
   const pages = report.popular.filter((item) => item.kind === "page").slice(0, 5);
   const clicks = report.popular.filter((item) => item.kind === "click").slice(0, 10);
@@ -29,6 +33,16 @@ export function UsageReportView({ report, range, enabled }: { report: UsageRepor
         ["페이지 조회", hasCoverage ? `${number(s.views)}회` : "미수집", "수집 대상 열람 수"],
         ["플레이어 검색", hasCoverage ? `${number(s.searches)}회` : "미수집", "검색어가 있는 결과 화면 조회 · 검색어 미저장"],
       ].map(([title, value, note]) => <article className={styles.card} key={title}><span>{title}</span><strong>{value}</strong><small>{note}</small></article>)}
+    </section>
+    <section className={styles.section} aria-label="주요 업무 결과">
+      <h2>주요 업무 결과</h2>
+      <div className={styles.cards}>
+        <article className={styles.card}><span>가입 승인 대기 중앙값</span><strong>{w.approvalMinutes === null ? "기록 없음" : `${number(w.approvalMinutes)}분`}</strong><small>선택 기간에 가입해 첫 승인이 기록된 ${number(w.approvedSignups)}명 · 자동 승인 포함</small></article>
+        <article className={styles.card}><span>내전 신청 저장 확인율</span><strong>{applicationAttempts ? `${number(w.applicationConfirmed / applicationAttempts * 100)}%` : "표본 없음"}</strong><small>저장 확인 {number(w.applicationConfirmed)}건 / 수집된 시도 {number(applicationAttempts)}건</small></article>
+        <article className={styles.card}><span>경기 접수 생성 미확인율</span><strong>{matchAttempts ? `${number(w.matchUnconfirmed / matchAttempts * 100)}%` : "표본 없음"}</strong><small>생성 미확인 {number(w.matchUnconfirmed)}건 / 수집된 시도 {number(matchAttempts)}건</small></article>
+        <article className={styles.card}><span>경기 결과 이미지 등록 미확인율</span><strong>{imageAttempts ? `${number(w.imageUnconfirmed / imageAttempts * 100)}%` : "표본 없음"}</strong><small>등록 미확인 {number(w.imageUnconfirmed)}건 / 수집된 업로드 {number(imageAttempts)}건</small></article>
+      </div>
+      <p>신청·접수는 결과가 기록된 사이트 시도만 집계해요. 연결이 끊기면 저장 결과와 계측이 누락될 수 있어요.</p>
     </section>
     <section className={styles.section}>
       <h2>회원들의 월 방문 빈도</h2>

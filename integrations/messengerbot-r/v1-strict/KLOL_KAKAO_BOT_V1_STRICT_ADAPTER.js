@@ -168,6 +168,10 @@ function handleRecruitCodeCommand(value, room, sender, replier) {
   var text = normalizePartyMemberMutationCommandText(value), match = null;
   if (/[\r\n\u2028\u2029]/.test(text) || text.indexOf("//") === 0 || /^\/\s/.test(text)) return false;
   if (text.charAt(0) === "/") text = text.substring(1);
+  if (/^파티되돌리기\s+[2-9A-HJ-NP-Z]{5}-[2-9A-HJ-NP-Z]{5}\s+[1-9]\d{0,9}$/i.test(text)) {
+    if (!isKlolBotEchoSender(sender)) handlePartyRecruitApi("", room || RECRUIT_ROOM_LABEL, String(value || ""), sender, replier, "명단 복구", "RECRUIT");
+    return true;
+  }
   match = /^(?:구인상세|상세)\s+(\S+)(?:\s+(.+))?$/.exec(text);
   if (match && match[2] && !parseMemberMutationCommand("상세 1 " + match[2])) return false;
   match = match || /^구인(?:마감|쫑|종료)\s+(\S+)$/.exec(text) || /^(\S+?)\s*(?:쫑|ㅉ|ᄍ|마감|종료)$/.exec(text);

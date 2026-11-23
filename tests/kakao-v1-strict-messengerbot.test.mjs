@@ -410,6 +410,16 @@ test("numbered and versioned party forms survive one signed phone request unchan
   }
 });
 
+test("a roster undo command is forwarded unchanged to the signed recruit endpoint", async () => {
+  const artifact = await readFile(artifactPath, "utf8");
+  const runtime = evaluate(artifact, { responseBody: { reply: "직전 명단 복구 완료" } });
+  const text = "파티되돌리기 ABCDE-23456 12";
+  assert.deepEqual(replyFor(runtime, text), ["직전 명단 복구 완료"]);
+  const request = JSON.parse(runtime.http.body);
+  assert.equal(request.profileId, "RECRUIT");
+  assert.equal(request.text, text);
+});
+
 test("R24 compact form routing leaves malformed references to the server and ignores prose", async () => {
   const artifact = await readFile(artifactPath, "utf8");
   for (const code of ["", "양식코드: 깨짐", "양식코드: ABCDE-12345\n양식코드: XXXXX-XXXXX"]) {

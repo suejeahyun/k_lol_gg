@@ -787,6 +787,23 @@ export class KakaoV4CommandDispatcher {
     context: KakaoV4DispatchContext,
     command: Extract<CanonicalKakaoV4Command, { domain: "PARTY" }>,
   ): Promise<KakaoV4DispatcherResult> {
+    if (command.action === "UNDO_COPY") {
+      const target = await this.dependencies.recruiting.resolvePartyRecruitCode?.({ sourceRoomId: context.authorization.roomId, code: command.recruitCode });
+      const unavailable = { kind: "PARTY" as const, action: command.action, aggregate: null, replayed: false,
+        legacyReply: "명단을 되돌리지 않았어요. 최대 10분 동안 마지막 저장자만 복구할 수 있어요. 이후 수정·마감이나 운영일이 바뀌면 복구할 수 없어요." };
+      if (!target) return unavailable;
+      let result: RecruitingCommandResult;
+      try {
+        result = await this.dependencies.recruiting.handle(sealRecruitingCommand({
+          type: "UNDO_PARTY_COPY", aggregateId: target.id, metadata: commandMetadata(context, command.revision), payload: {},
+        }));
+      } catch (error) {
+        if (error instanceof Error && ["PARTY_UNDO_UNAVAILABLE", "PARTY_COPY_CONFLICT", "REVISION_CONFLICT"].includes("code" in error ? String(error.code) : error.message)) return unavailable;
+        throw error;
+      }
+      const reply = await this.latestPartyForm(context, target.recruitNumber, `✅ 파티 #${target.recruitNumber} 직전 명단 복구 완료`, { ...target, partyId: target.id, recruitCode: command.recruitCode });
+      return { kind: "PARTY", action: command.action, aggregate: result.body, replayed: result.replayed, legacyReply: reply };
+    }
     const operation = command.action === "BY_CODE" ? command.operation : command.action;
     if (operation === "ADD_MEMBER" || operation === "REMOVE_MEMBER" || operation === "FINISH") {
       const replay = await this.dependencies.recruiting.findPartyEventReplay?.({
@@ -1124,13 +1141,20 @@ export class KakaoV4CommandDispatcher {
       return characters.length > 40 ? characters.slice(0, 39).join("") + "…" : characters.join("");
     }).join(", ") + (addedNames.length > 3 ? ` 외 ${addedNames.length - 3}명` : "");
     const editableCopy = command.action === "SYNC" && isPartyFormCode(command.payload.parsedForm?.saveReference);
+    const addedCount = Array.isArray(data.copyAddedNames) ? data.copyAddedNames.length : 0;
+    const removedCount = typeof data.copyRemovedCount === "number" ? data.copyRemovedCount : 0;
+    const movedCount = typeof data.copyMovedCount === "number" ? data.copyMovedCount : 0;
+    const numberedChange = command.action === "SYNC" && command.payload.parsedForm?.numberedCopy && (addedCount || removedCount || movedCount)
+      ? `\n명단 추가 ${addedCount}명 · 삭제 ${removedCount}명${movedCount ? ` · 자리 이동 ${movedCount}명` : ""}` : "";
+    const undoCode = data.copyUndoAvailable && typeof data.formCode === "string" ? parseRecruitFormReference(data.formCode)?.code : null;
+    const undoHint = undoCode ? `\n직전 명단 복구(최대 10분): 파티되돌리기 ${undoCode} ${result.revision}` : "";
     const saveReply = command.action === "FINISH"
       ? `✅ 파티 #${recruitNumber} ${result.body.status === "CANCELED" ? "초안 취소" : "마감"} 완료`
       : data.copyChanged === false
         ? editableCopy
           ? `이번 요청으로 변경된 내용은 없어요.\n예전 양식의 빈칸으로는 이후 참가자를 삭제하지 않아요. 아래 최신 양식에서 이름을 지우거나 '구인상세 ${command.action === "SYNC" ? command.target.recruitCode ?? recruitNumber : recruitNumber} 삭제 이름'을 입력해 주세요.`
           : "이미 같은 내용으로 저장되어 있어요."
-        : `✅ 파티${registered ? "등록" : "수정"} 완료 · #${recruitNumber}${registeredNames ? ` · ${registeredNames}` : ""}`;
+        : `✅ 파티${registered ? "등록" : "수정"} 완료 · #${recruitNumber}${registeredNames ? ` · ${registeredNames}` : ""}${numberedChange}${undoHint}`;
     const legacyReply = command.action === "SYNC" && (editableCopy && data.copyChanged === false || command.target.partyId && command.target.recruitDate !== recruitingOperatingDateKey(context.now!))
       ? await this.latestPartyForm(context, recruitNumber, saveReply, command.target)
       : await this.appendLatestPartyStatus(context, saveReply);

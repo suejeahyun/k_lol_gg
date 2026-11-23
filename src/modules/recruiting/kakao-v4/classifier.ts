@@ -27,6 +27,7 @@ export const KAKAO_V4_CANONICAL_COMMANDS = [
   "PARTY_FINISH",
   "PARTY_MEMBER_ADD",
   "PARTY_MEMBER_REMOVE",
+  "PARTY_UNDO_COPY",
   "PARTY_SNAPSHOT",
   "INHOUSE_CREATE",
   "INHOUSE_STATUS",
@@ -120,6 +121,7 @@ const COMMAND_PROFILE_MATRIX = Object.freeze({
   PARTY_FINISH: RECRUIT_ONLY,
   PARTY_MEMBER_ADD: RECRUIT_ONLY,
   PARTY_MEMBER_REMOVE: RECRUIT_ONLY,
+  PARTY_UNDO_COPY: RECRUIT_ONLY,
   PARTY_SNAPSHOT: RECRUIT_ONLY,
   INHOUSE_CREATE: FEATURES_ONLY,
   INHOUSE_STATUS: FEATURES_ONLY,
@@ -289,6 +291,8 @@ function classifyLocal(text: string): KakaoV4RecognizedCommand | null {
 }
 
 function classifyParty(text: string): KakaoV4RecognizedCommand | null {
+  const undo = /^파티되돌리기\s+([A-Z2-9]{5}-[A-Z2-9]{5})\s+([1-9]\d{0,9})$/iu.exec(text);
+  if (undo && normalizeRecruitCode(undo[1]!)) return recognized("PARTY_UNDO_COPY", text, { recruitCode: undo[1]!, revision: Number(undo[2]) });
   if (["현재구인구직현황", "현재구인현황", "구인구직현황", "구인현황", "현황"].includes(text)) {
     return recognized("PARTY_STATUS", text);
   }

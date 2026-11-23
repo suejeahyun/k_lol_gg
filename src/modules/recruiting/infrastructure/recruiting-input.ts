@@ -81,6 +81,8 @@ function payloadFor(type: RecruitingCommand["type"], value: unknown): Recruiting
     case "PARTY_MEMBER_REMOVE":
       return exactKeys(payload, ["name"]) && text(payload.name, 80)
         ? payload as RecruitingCommand["payload"] : null;
+    case "UNDO_PARTY_COPY":
+      return null;
     case "GET_PARTY_STATUS":
     case "FINISH_PARTY":
     case "CANCEL_PARTY":

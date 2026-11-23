@@ -173,8 +173,20 @@ test("public codes, server-day originals, reserve commands and cross-day fresh-s
     assert.match(firstCopy.reply, /파티수정 완료/u);
     const lastCopy = await request(copied.replace(/^1\.$/mu, "1. 합성마지막"));
     assert.match(lastCopy.reply, /파티수정 완료/u);
+    assert.match(lastCopy.reply, /명단 추가 1명 · 삭제 1명/u);
+    const firstUndo = firstCopy.reply.match(/파티되돌리기 [A-Z2-9-]+ \d+/u)?.[0];
+    const lastUndo = lastCopy.reply.match(/파티되돌리기 [A-Z2-9-]+ \d+/u)?.[0];
+    assert.ok(firstUndo && lastUndo && firstUndo !== lastUndo);
+    assert.match((await request(firstUndo)).reply, /되돌리지 않았어요/u);
+    assert.match((await execute({ ...envelope(lastUndo), senderId: `sender-user-${randomUUID().replaceAll("-", "")}` })).reply, /되돌리지 않았어요/u);
     assert.deepEqual((await database.select().from(recruitParties).where(eq(recruitParties.id, oldId)))[0]!.membersJson,
       [{ name: "합성마지막", position: null, slotNo: 1, substitute: false }, members[0]]);
+    const undoRequest = envelope(lastUndo);
+    assert.match((await execute(undoRequest)).reply, /직전 명단 복구 완료/u);
+    assert.equal((await execute(undoRequest)).replayed, true);
+    assert.match((await request(lastUndo)).reply, /되돌리지 않았어요/u);
+    assert.deepEqual((await database.select().from(recruitParties).where(eq(recruitParties.id, oldId)))[0]!.membersJson,
+      [{ name: "합성먼저", position: null, slotNo: 1, substitute: false }, members[0]]);
     assert.deepEqual((await database.select().from(recruitParties).where(eq(recruitParties.id, todayId)))[0]!.membersJson, members);
     const replayInput = { actorPrincipalId: `bot:kakao:v4:install-${suffix}`, eventId: reserveRequest.eventId,
       bodyDigestHex: createHash("sha256").update(JSON.stringify(reserveRequest)).digest("hex"), sourceRoomId: roomId,

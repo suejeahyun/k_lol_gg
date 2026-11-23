@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Activity, CalendarCheck, Database, Gamepad2, MessageCircleMore } from "@/components/theme/theme-icons";
 import { Badge } from "@/components/ui/badge";
-import { operationalHealthStatuses, type OperationalHealthSnapshot, type OperationalStatus } from "@/modules/operations/application/operational-health";
+import { operationalAlertDestinations, operationalAlertStatuses, operationalHealthStatuses, type OperationalHealthSnapshot, type OperationalStatus } from "@/modules/operations/application/operational-health";
 import styles from "./page.module.css";
 
 const labels: Record<OperationalStatus, string> = {
@@ -17,6 +17,9 @@ function state(status: OperationalStatus) {
 
 export function OperationalHealth({ snapshot }: Readonly<{ snapshot: OperationalHealthSnapshot }>) {
   const statuses = operationalHealthStatuses(snapshot);
+  const alerts = operationalAlertStatuses(snapshot);
+  const checks = (Object.entries(operationalAlertDestinations) as [keyof typeof alerts, (typeof operationalAlertDestinations)[keyof typeof alerts]][])
+    .filter(([key]) => alerts[key] === "ATTENTION" || alerts[key] === "UNVERIFIED");
   const { statistics, dailyClose, storage, riot, siteNotices } = snapshot;
   return (
     <section className={styles.health} aria-labelledby="admin-health-title">
@@ -24,7 +27,12 @@ export function OperationalHealth({ snapshot }: Readonly<{ snapshot: Operational
         <div><h2 id="admin-health-title">자동 작업과 연동 상태</h2></div>
         <p>조회 시각 {time(snapshot.checkedAt)}</p>
       </div>
-      <p className={styles.healthNote}>화면 조회 시점의 기록 · 새로고침으로 갱신 · 외부 장애 알림 없음</p>
+      <p className={styles.healthNote}>화면 조회 시점의 기록 · 새로고침으로 갱신</p>
+      <section aria-labelledby="admin-health-actions">
+        <h3 id="admin-health-actions">먼저 확인할 작업</h3>
+        {checks.length ? <ul>{checks.map(([key, item]) => <li key={key}>{state(alerts[key])} <Link href={item.href}>{item.label}</Link></li>)}</ul>
+          : <p>현재 기록에 점검할 항목이 없어요.</p>}
+      </section>
       <div className={styles.grid}>
         <article className={styles.areaCard}>
           <div className={styles.healthCardHeading}><span className={styles.icon}><Activity aria-hidden="true" /></span>{state(statuses.statistics)}</div>

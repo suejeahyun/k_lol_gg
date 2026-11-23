@@ -147,6 +147,7 @@ export function SubmissionForm({
       mutationKeys.complete(commandTicket);
       createRequestIds.complete(requestTicket);
       recordUsageAction("match.submitted");
+      recordUsageAction("match.create-confirmed");
       const next: MatchSubmissionView = {
         id: created.submissionId, publicCode: created.publicCode, seasonId: body.seasonId,
         seasonName: seasons.find((season) => season.id === body.seasonId)?.name ?? null,
@@ -159,6 +160,7 @@ export function SubmissionForm({
       setSubmission(next); setResumeCode(created.publicCode); setMessage("경기 정보를 저장했어요. 이제 게임별 결과 이미지를 올려 주세요.");
       startNavigation(() => router.replace(`/matches/submit?code=${created.publicCode}`, { scroll: false }));
     } catch (caught) {
+      recordUsageAction("match.create-unconfirmed");
       setError(true); setMessage(caught instanceof Error ? caught.message : "접수 생성에 실패했어요.");
     } finally { setBusy(false); }
   }
@@ -198,6 +200,7 @@ export function SubmissionForm({
       });
       if (!response.ok) throw new Error(await problemMessage(response));
       const updated = await response.json() as { status: MatchSubmissionView["status"]; revision: number };
+      recordUsageAction("match.image-confirmed");
       mutationKeys.complete(uploadTicket);
       setSubmission((current) => current ? { ...current, status: updated.status, revision: updated.revision, receivedGameNumbers: [...current.receivedGameNumbers, gameNumber].sort() } : current);
       setMessage(`${gameNumber}게임 이미지가 등록됐어요. 모든 이미지를 올리면 운영자에게 검토를 요청합니다.`);
@@ -209,16 +212,19 @@ export function SubmissionForm({
         });
         if (reconcile.ok) {
           const latest = await reconcile.json() as { submission: MatchSubmissionView };
+          const uploaded = latest.submission.receivedGameNumbers.includes(gameNumber);
           if (editing && latest.submission.revision !== submission.revision) {
+            recordUsageAction(uploaded ? "match.image-confirmed" : "match.image-unconfirmed");
             setConflict(true);
             setLatestSubmission(latest.submission);
             setError(true);
             setMessage("이미지 등록 확인 중 접수의 변경을 확인했어요. 작성한 입력은 유지했습니다. 최신값과 비교해 주세요.");
-            if (uploadTicket && latest.submission.receivedGameNumbers.includes(gameNumber)) mutationKeys.complete(uploadTicket);
+            if (uploadTicket && uploaded) mutationKeys.complete(uploadTicket);
             return;
           }
           setSubmission(latest.submission);
-          if (latest.submission.receivedGameNumbers.includes(gameNumber)) {
+          if (uploaded) {
+            recordUsageAction("match.image-confirmed");
             if (uploadTicket) mutationKeys.complete(uploadTicket);
             setError(false);
             setMessage(`${gameNumber}게임 이미지가 등록된 것을 확인했어요. 다시 올리지 않아도 됩니다.`);
@@ -226,6 +232,7 @@ export function SubmissionForm({
           }
         }
       } catch { /* retain the original failure */ }
+      recordUsageAction("match.image-unconfirmed");
       setError(true);
       setMessage(`${caught instanceof Error ? caught.message : "이미지를 올리지 못했어요."} 아래에서 파일을 다시 선택해 주세요. 이미 등록된 이미지는 중복 저장하지 않아요.`);
     } finally { setBusy(false); }

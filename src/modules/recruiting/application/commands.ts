@@ -56,6 +56,7 @@ export type PartyCommand =
   | Command<"CREATE_PARTY", Readonly<{ recruitDate: string; resetSequence: number | null; recruitNumber: number | null; partyType: RecruitPartyType; title: string; maximumMembers: number; members: readonly RecruitMember[]; startTimeText?: string | null; gameInfo?: string | null; organizerText?: string | null; scheduledStartAt: string | null; protectedUntil: string | null; initialStatus?: "DRAFT" }>>
   | Command<"SYNC_PARTY", Readonly<{ members: readonly RecruitMember[]; slotPatches?: readonly RecruitPartySlotPatch[]; copyGuard?: Readonly<{ operatingDate: string; saveReference: string | null; numberedCopy?: boolean; submittedPartyType?: RecruitPartyType; submittedMaximumMembers?: number }>; startTimeText?: string | null; startTimeState?: RecruitPartyPatchState; gameInfo?: string | null; gameInfoState?: RecruitPartyPatchState; organizerText?: string | null; organizerState?: RecruitPartyPatchState; scheduledStartAt?: string | null }>>
   | Command<"PARTY_MEMBER_ADD", Readonly<{ name: string; reserve?: boolean }>>
+  | Command<"UNDO_PARTY_COPY", Readonly<Record<string, never>>>
   | Command<"PARTY_MEMBER_REMOVE", Readonly<{ name: string; reserve?: boolean }>>
   | Command<"GET_PARTY_STATUS", Readonly<Record<string, never>>>
   | Command<"FINISH_PARTY", Readonly<Record<string, never>>>
@@ -125,6 +126,7 @@ export const KAKAO_V4_EVENT_SCOPE = "bot:kakao-v4:event";
 
 const COMPAT_V1_MEMBER_COMMANDS: ReadonlySet<RecruitingCommand["type"]> = new Set([
   "SYNC_PARTY",
+  "UNDO_PARTY_COPY",
   "PARTY_MEMBER_ADD",
   "PARTY_MEMBER_REMOVE",
   "FINISH_PARTY",
@@ -168,6 +170,7 @@ export function kakaoRecruitCommandAccess(
 const COMMAND_SCOPE_SUFFIX: Readonly<Record<RecruitingCommand["type"], string>> = {
   CREATE_PARTY: "recruiting:party:create",
   SYNC_PARTY: "recruiting:party:sync",
+  UNDO_PARTY_COPY: "recruiting:party:undo-copy",
   PARTY_MEMBER_ADD: "recruiting:party:member-add",
   PARTY_MEMBER_REMOVE: "recruiting:party:member-remove",
   GET_PARTY_STATUS: "recruiting:party:status",

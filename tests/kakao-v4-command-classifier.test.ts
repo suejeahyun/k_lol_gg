@@ -46,8 +46,10 @@ function successfulProfile(text: string) {
 }
 
 test("classifier exposes a complete canonical/profile matrix", () => {
-  assert.equal(KAKAO_V4_CANONICAL_COMMANDS.length, 54);
-  assert.equal(new Set(KAKAO_V4_CANONICAL_COMMANDS).size, 54);
+  assert.equal(KAKAO_V4_CANONICAL_COMMANDS.length, 55);
+  assert.equal(new Set(KAKAO_V4_CANONICAL_COMMANDS).size, 55);
+  assert.ok(KAKAO_V4_PROFILE_COMMAND_MATRIX.RECRUIT.includes("PARTY_UNDO_COPY"));
+  assert.ok(!KAKAO_V4_PROFILE_COMMAND_MATRIX.FEATURES.includes("PARTY_UNDO_COPY"));
   assert.ok(KAKAO_V4_CANONICAL_COMMANDS.includes("INHOUSE_FINISH"));
   assert.ok(KAKAO_V4_CANONICAL_COMMANDS.includes("SCRIM_FINISH"));
   assert.deepEqual(KAKAO_V4_COMMAND_FAMILIES, ["PARTY", "INHOUSE", "SCRIM", "PLAYER", "OPERATIONS", "LOCAL"]);
